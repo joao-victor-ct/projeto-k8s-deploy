@@ -1,0 +1,42 @@
+# Gera e publica no Docker Hub as imagens do frontend e do backend
+# a partir do código do professor (pasta Projeto01).
+# Requer os secrets DOCKERHUB_USERNAME e DOCKERHUB_TOKEN no repositório.
+name: Publicar imagens no Docker Hub
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código da aplicação
+        uses: actions/checkout@v4
+        with:
+          repository: pedrofilhojp/kube-students-projects
+
+      - name: Configurar VITE_API_URL vazio (frontend chama /api via Ingress)
+        run: echo "VITE_API_URL=" > Projeto01/frontend/.env
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Preparar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Backend
+        uses: docker/build-push-action@v6
+        with:
+          context: Projeto01/backend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/backend:latest
+
+      - name: Frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: Projeto01/frontend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/frontend:latest
