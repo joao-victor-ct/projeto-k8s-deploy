@@ -1,0 +1,28 @@
+# Acesso externo via NGINX Ingress Controller
+#   http://localhost/      -> frontend
+#   http://localhost/api/  -> backend (o Flask já atende em /api/..., sem rewrite)
+# A IngressClass "nginx" é criada pela instalação do ingress-nginx (ver README).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-ingress
+  namespace: app
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 5000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
