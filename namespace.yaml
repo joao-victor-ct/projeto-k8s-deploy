@@ -1,0 +1,14 @@
+# Namespaces separados: aplicação (frontend + backend) e banco de dados
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels:
+    projeto: k8s-deploy
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: database
+  labels:
+    projeto: k8s-deploy
