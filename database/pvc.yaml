@@ -1,0 +1,15 @@
+# Volume persistente para os dados do PostgreSQL.
+# No Kind, a StorageClass padrão "standard" (local-path) cria o volume
+# dentro do nó; os dados sobrevivem a reinícios de pods e do cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: database
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
