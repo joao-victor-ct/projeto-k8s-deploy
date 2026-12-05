@@ -72,7 +72,11 @@ projeto-k8s-deploy/
 ├── README.md
 ├── namespace.yaml            # Namespaces app e database
 ├── kind-config.yaml          # Cluster Kind com portas 80/443 mapeadas
-├── deploy.sh                 # Script que faz todo o deploy
+├── deploy.sh                 # Script que faz todo o deploy (Linux/macOS/WSL/Git Bash)
+├── deploy.ps1                # Mesmo script para Windows PowerShell
+├── .gitattributes            # Garante finais de linha LF no deploy.sh
+├── .github/workflows/
+│   └── docker-images.yml     # GitHub Actions: build e push das imagens no Docker Hub
 ├── frontend/
 │   └── deployment.yaml       # Deployment + Service do React
 ├── backend/
@@ -90,10 +94,19 @@ O código-fonte da aplicação (React, Flask e Dockerfiles) é o do repositório
 
 ## ✅ Pré-requisitos
 
-- [Docker](https://docs.docker.com/get-docker/)
-- [Kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation)
-- [kubectl](https://kubernetes.io/docs/tasks/tools/)
-- Conta no [Docker Hub](https://hub.docker.com/) (repositórios públicos)
+| Ferramenta | Versão testada | Observação |
+|---|---|---|
+| [Docker](https://docs.docker.com/get-docker/) (Docker Desktop no Windows/macOS) | 29.x | Precisa estar **em execução** antes de qualquer comando |
+| [Kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) | v0.33 | Windows: `winget install Kubernetes.kind` |
+| [kubectl](https://kubernetes.io/docs/tasks/tools/) | v1.36 | Já vem com o Docker Desktop |
+| `git` e `curl` | — | Para clonar o código e testar a API |
+| Conta no [Docker Hub](https://hub.docker.com/) | — | Só para **publicar** imagens (passo 1); para rodar o projeto não é necessária |
+
+Também é preciso:
+
+- **Portas 80 e 443 livres** no host (o Kind as mapeia para o Ingress). Pare IIS, Apache, outro cluster Kind etc. que as estejam usando.
+- Cerca de **4 GB de RAM** disponíveis para o Docker.
+- **Windows:** use o **Git Bash** (ou WSL) para rodar o `deploy.sh` e os comandos `bash` deste README, ou use o `deploy.ps1` e os blocos marcados como *PowerShell*.
 
 ## 🐳 1. Gerar e publicar as imagens no Docker Hub
 
@@ -101,6 +114,8 @@ As imagens públicas do projeto são:
 
 - `joaovictorct/backend:latest`
 - `joaovictorct/frontend:latest`
+
+> **Este passo é opcional para rodar o projeto:** as imagens acima já estão publicadas e os manifests as baixam direto do Docker Hub. Ele só é necessário para gerar novas versões. O `docker push` exige estar logado como `joaovictorct`; com outra conta, troque `joaovictorct` pelo seu usuário aqui **e** no campo `image:` de `backend/deployment.yaml` e `frontend/deployment.yaml`. Alternativa: rodar o workflow *Publicar imagens no Docker Hub* (aba **Actions** do GitHub), que exige os secrets `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` no repositório.
 
 Antes do build, o `frontend/.env` deve ficar com `VITE_API_URL=` (vazio): assim o navegador chama `/api/...` no mesmo domínio e o Ingress encaminha para o backend. Como o Vite grava esse valor no build, qualquer mudança no `.env` exige gerar a imagem de novo.
 
@@ -120,11 +135,28 @@ docker push joaovictorct/frontend:latest
 
 ## 🚀 2. Aplicar no Kubernetes
 
+Todos os comandos abaixo são executados **na raiz deste repositório**:
+
+```bash
+git clone https://github.com/joao-victor-ct/projeto-k8s-deploy.git
+cd projeto-k8s-deploy
+```
+
+O deploy completo leva cerca de **3 minutos** na primeira vez (download das imagens).
+
 ### Opção A – script automático
+
+Linux, macOS, WSL ou Git Bash:
 
 ```bash
 chmod +x deploy.sh
 ./deploy.sh
+```
+
+Windows PowerShell (o `-ExecutionPolicy Bypass` evita o bloqueio padrão de scripts do Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
 
 ### Opção B – passo a passo com `kubectl apply`
@@ -134,9 +166,9 @@ chmod +x deploy.sh
 kind create cluster --config kind-config.yaml
 
 # 2) Instalar o NGINX Ingress Controller (cria a IngressClass "nginx")
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
-kubectl wait --namespace ingress-nginx --for=condition=ready pod \
-  --selector=app.kubernetes.io/component=controller --timeout=180s
+#    Versão fixada: o projeto ingress-nginx foi arquivado em 2026, então não use a branch "main"
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
+kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx --timeout=180s
 
 # 3) Namespaces
 kubectl apply -f namespace.yaml
@@ -153,6 +185,10 @@ kubectl apply -f frontend/
 
 # 7) Ingress
 kubectl apply -f ingress/
+
+# 8) Aguardar os pods ficarem prontos antes de acessar
+kubectl rollout status deployment/backend -n app --timeout=180s
+kubectl rollout status deployment/frontend -n app --timeout=180s
 ```
 
 ## 🌐 3. Endereço de acesso
@@ -171,6 +207,17 @@ curl -X POST http://localhost/api/mensagens \
      -H "Content-Type: application/json" -d '{"texto":"Olá, Kubernetes!"}'
 curl http://localhost/api/mensagens
 ```
+
+No **Windows PowerShell**, `curl` é um apelido do `Invoke-WebRequest` e os comandos acima falham. Use:
+
+```powershell
+Invoke-RestMethod http://localhost/api/health
+Invoke-RestMethod -Method Post -Uri http://localhost/api/mensagens -ContentType 'application/json; charset=utf-8' `
+  -Body ([Text.Encoding]::UTF8.GetBytes('{"texto":"Olá, Kubernetes!"}'))
+Invoke-RestMethod http://localhost/api/mensagens
+```
+
+> No Git Bash do Windows o `curl` converte acentos para a codificação do Windows e a API responde `400 O campo 'texto' é obrigatório` (JSON inválido). Use texto sem acento (`"Ola, Kubernetes!"`) ou o PowerShell acima.
 
 ## 🔍 4. Verificações
 
@@ -194,21 +241,35 @@ kubectl get ingress -n app
 ### Alta disponibilidade
 
 ```bash
-kubectl delete pod -n app -l app=backend --wait=false
-kubectl get pods -n app -w     # o Deployment recria os pods; a aplicação continua respondendo
+# Apagar UM pod do backend: o outro continua atendendo e o Deployment recria o apagado
+kubectl get pods -n app -l app=backend
+kubectl delete pod -n app <nome-de-um-dos-pods-backend> --wait=false
+curl http://localhost/api/health                 # continua respondendo {"status":"ok"}
+kubectl get pods -n app -w                       # Ctrl+C para sair
+
+# Rolling update sem indisponibilidade (maxUnavailable: 0)
+kubectl rollout restart deployment/backend -n app
+kubectl rollout status deployment/backend -n app
 ```
+
+> Não use `kubectl delete pod -n app -l app=backend`: ele apaga **as duas** réplicas ao mesmo tempo e a API fica fora (502/503) por ~10 s até os novos pods ficarem prontos.
 
 ### Persistência dos dados
 
 ```bash
 # Apagar o pod do banco: o StatefulSet o recria e as mensagens continuam lá
 kubectl delete pod postgres-0 -n database
+kubectl wait pod/postgres-0 -n database --for=condition=ready --timeout=120s
 curl http://localhost/api/mensagens
 
 # Reiniciar o cluster inteiro (o nó do Kind é um container Docker)
 docker restart projeto-k8s-control-plane
+# aguarde ~1 minuto: enquanto os pods sobem o Ingress responde 502/503
+kubectl rollout status deployment/backend -n app --timeout=180s
 curl http://localhost/api/mensagens   # mensagens preservadas
 ```
+
+> Enquanto o `postgres-0` está sendo recriado (alguns segundos), a API responde `500`; por isso o `kubectl wait` antes do `curl`.
 
 > Os dados ficam no volume criado pela PVC dentro do nó do Kind. Eles sobrevivem a reinícios de pods e do cluster; só são perdidos se o cluster for apagado com `kind delete cluster`.
 
@@ -227,6 +288,17 @@ Na pasta `Projeto01` do repositório do professor, com `VITE_API_URL=http://loca
 docker compose up --build
 # frontend: http://localhost:3000  |  backend: http://localhost:5000
 ```
+
+## 🛠️ Problemas comuns
+
+| Sintoma | Causa / solução |
+|---|---|
+| `kind create cluster` falha com *port is already allocated* / *bind: address already in use* | Porta 80 ou 443 ocupada. Libere-a (ou apague outro cluster Kind) e rode de novo. |
+| `failed to connect to the docker API` / `error during connect` | O Docker Desktop não está aberto. |
+| `./deploy.sh`: `/usr/bin/env: 'bash\r': No such file or directory` | O arquivo ficou com finais de linha CRLF (Windows). Clone de novo (o `.gitattributes` força LF) ou rode `sed -i 's/\r$//' deploy.sh`. |
+| `.\deploy.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | Rode `powershell -ExecutionPolicy Bypass -File .\deploy.ps1`. |
+| `http://localhost` retorna 502/503 logo após o deploy | Pods ainda subindo; aguarde `kubectl rollout status deployment/backend -n app`. |
+| `curl` no PowerShell: *Não é possível associar o parâmetro 'Headers'* | Use `Invoke-RestMethod` (seção 3). |
 
 ## 🧹 Remover tudo
 

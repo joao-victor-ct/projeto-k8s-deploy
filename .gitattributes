@@ -1,0 +1,6 @@
+# Scripts shell precisam de LF (com CRLF o bash do Linux/WSL falha com "bash\r")
+*.sh   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+# Scripts PowerShell no padrão do Windows
+*.ps1  text eol=crlf

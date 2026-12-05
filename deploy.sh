@@ -8,12 +8,11 @@ if ! kind get clusters | grep -qx "$CLUSTER"; then
   kind create cluster --config kind-config.yaml
 fi
 
-echo ">> Instalando o NGINX Ingress Controller"
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
-kubectl wait --namespace ingress-nginx \
-  --for=condition=ready pod \
-  --selector=app.kubernetes.io/component=controller \
-  --timeout=180s
+# Versão fixada: o projeto ingress-nginx foi arquivado e a branch main pode mudar/sumir
+echo ">> Instalando o NGINX Ingress Controller (v1.15.1)"
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
+# rollout status (e não "kubectl wait pod"): não falha se o pod ainda não foi criado
+kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx --timeout=180s
 
 echo ">> Aplicando os manifests da aplicação"
 kubectl apply -f namespace.yaml
