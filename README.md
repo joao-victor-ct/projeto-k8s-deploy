@@ -231,7 +231,7 @@ kubectl get secret app-tls -n app
 kubectl describe ingress app-ingress -n app        # seção TLS: app-tls terminates localhost
 ```
 
-No **Windows PowerShell** troque `curl` por `curl.exe`. Para ver o certificado no navegador, clique no ícone ao lado do endereço → *Certificado*: ele deve mostrar `CN=localhost` e `O=projeto-k8s-deploy`.
+No **Windows PowerShell** use `curl.exe -k --ssl-no-revoke` no lugar de `curl -k` (ex.: `curl.exe -k --ssl-no-revoke https://localhost/api/health`): o `curl.exe` do Windows tenta checar a revogação do certificado e, como ele é autoassinado, a conexão cai com `curl: (35) Recv failure: Connection was reset`. Para ver o certificado no navegador, clique no ícone ao lado do endereço → *Certificado*: ele deve mostrar `CN=localhost` e `O=projeto-k8s-deploy`.
 
 > O certificado vale para o nome `localhost`. Acessando por `https://127.0.0.1` ou pelo IP da máquina, o Ingress usa o certificado padrão dele (*Kubernetes Ingress Controller Fake Certificate*); pelo HTTP qualquer endereço funciona.
 
@@ -316,6 +316,8 @@ docker compose up --build
 | `http://localhost` retorna 502/503 logo após o deploy | Pods ainda subindo; aguarde `kubectl rollout status deployment/backend -n app`. |
 | `curl` no PowerShell: *Não é possível associar o parâmetro 'Headers'* | Use `Invoke-RestMethod` (seção 3). |
 | `https://localhost`: *SSL certificate problem: self-signed certificate* / aviso no navegador | Esperado: o certificado é autoassinado. Use `curl -k` ou aceite o aviso no navegador. |
+| `curl.exe -k https://localhost/...` no Windows: `curl: (35) Recv failure: Connection was reset` | O `curl.exe` do Windows tenta checar a revogação do certificado autoassinado. Acrescente `--ssl-no-revoke`. |
+| Windows: `Connection was reset` / *A conexão subjacente estava fechada* em `http://localhost` (de vez em quando) | O `localhost` resolve primeiro para IPv6 (`::1`) e o Docker Desktop às vezes derruba essa conexão. Use `http://127.0.0.1/...` no lugar de `localhost` (no `curl.exe`, também dá para usar `-4`). |
 
 ## 🧹 Remover tudo
 
