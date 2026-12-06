@@ -1,15 +1,42 @@
 # Acesso externo via NGINX Ingress Controller
-#   http://localhost/      -> frontend
-#   http://localhost/api/  -> backend (o Flask já atende em /api/..., sem rewrite)
+#   http://localhost/       e https://localhost/       -> frontend
+#   http://localhost/api/   e https://localhost/api/   -> backend (o Flask já atende em /api/..., sem rewrite)
 # A IngressClass "nginx" é criada pela instalação do ingress-nginx (ver README).
+# HTTPS usa o certificado do Secret app-tls (ingress/tls-secret.yaml).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: app-ingress
   namespace: app
+  annotations:
+    # Mantém o HTTP funcionando (sem redirecionar para HTTPS), já que o certificado é autoassinado
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts:
+        - localhost
+      secretName: app-tls
   rules:
+    # host "localhost": recebe o certificado app-tls no HTTPS
+    - host: localhost
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 5000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+    # sem host: qualquer outro domínio ou IP (ex.: 127.0.0.1, IP da máquina) continua funcionando
     - http:
         paths:
           - path: /api

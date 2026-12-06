@@ -56,8 +56,8 @@ A aplicação é um mural de mensagens: o frontend lista e cadastra mensagens ch
 | Banco PostgreSQL | `StatefulSet` + `Service` ClusterIP + `PVC` (namespace `database`) |
 | Configuração | `ConfigMap` `backend-config`: `DB_HOST`, `DB_PORT`, `DB_NAME`, `API_HOST`, `API_PORT` |
 | Credenciais | `Secret` `backend-db-secret` (`DB_USER`, `DB_PASSWORD`) e `postgres-secret` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`) |
-| Acesso externo | `Ingress` com `ingressClassName: nginx`: `/` → frontend, `/api` → backend |
-| Bônus | `readinessProbe` e `livenessProbe` em todos os containers, `resources` (requests/limits), rolling update sem indisponibilidade |
+| Acesso externo | `Ingress` com `ingressClassName: nginx`: `/` → frontend, `/api` → backend, em HTTP e HTTPS |
+| Bônus | **TLS** no Ingress (`https://localhost`, Secret `app-tls`), `readinessProbe` e `livenessProbe` em todos os containers, `resources` (requests/limits), rolling update sem indisponibilidade |
 
 > Como o banco fica em outro namespace, o backend o acessa pelo nome completo do Service: `postgres.database.svc.cluster.local`. Secrets só valem dentro do próprio namespace, por isso há um Secret para o banco (`database`) e outro para o backend (`app`).
 
@@ -83,7 +83,8 @@ projeto-k8s-deploy/
 │   ├── pvc.yaml              # PVC para volume persistente
 │   └── secret.yaml           # Secrets com credenciais
 └── ingress/
-    └── ingress.yaml          # Regras de Ingress para acesso externo
+    ├── ingress.yaml          # Regras de Ingress para acesso externo (HTTP e HTTPS)
+    └── tls-secret.yaml       # Secret TLS com certificado autoassinado para https://localhost
 ```
 
 O código-fonte da aplicação (React, Flask e Dockerfiles) é o do repositório do professor: [pedrofilhojp/kube-students-projects](https://github.com/pedrofilhojp/kube-students-projects) (pasta `Projeto01`).
@@ -216,6 +217,24 @@ Invoke-RestMethod http://localhost/api/mensagens
 
 > No Git Bash do Windows o `curl` converte acentos para a codificação do Windows e a API responde `400 O campo 'texto' é obrigatório` (JSON inválido). Use texto sem acento (`"Ola, Kubernetes!"`) ou o PowerShell acima.
 
+### HTTPS (TLS)
+
+O Ingress também atende em **https://localhost/** e **https://localhost/api/...**, com o certificado do Secret `app-tls` (`ingress/tls-secret.yaml`), aplicado junto com o `kubectl apply -f ingress/`. O certificado é **autoassinado**: o navegador mostra o aviso de conexão não segura; clique em *Avançado* → *Continuar para localhost*. O HTTP continua funcionando normalmente.
+
+```bash
+# -k aceita o certificado autoassinado; no PowerShell use curl.exe (o curl.exe vem no Windows 10/11)
+curl -k https://localhost/api/health
+curl -k https://localhost/api/mensagens
+
+# Conferir o Secret e o TLS configurado no Ingress
+kubectl get secret app-tls -n app
+kubectl describe ingress app-ingress -n app        # seção TLS: app-tls terminates localhost
+```
+
+No **Windows PowerShell** troque `curl` por `curl.exe`. Para ver o certificado no navegador, clique no ícone ao lado do endereço → *Certificado*: ele deve mostrar `CN=localhost` e `O=projeto-k8s-deploy`.
+
+> O certificado vale para o nome `localhost`. Acessando por `https://127.0.0.1` ou pelo IP da máquina, o Ingress usa o certificado padrão dele (*Kubernetes Ingress Controller Fake Certificate*); pelo HTTP qualquer endereço funciona.
+
 ## 🔍 4. Verificações
 
 ```bash
@@ -296,6 +315,7 @@ docker compose up --build
 | `.\deploy.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | Rode `powershell -ExecutionPolicy Bypass -File .\deploy.ps1`. |
 | `http://localhost` retorna 502/503 logo após o deploy | Pods ainda subindo; aguarde `kubectl rollout status deployment/backend -n app`. |
 | `curl` no PowerShell: *Não é possível associar o parâmetro 'Headers'* | Use `Invoke-RestMethod` (seção 3). |
+| `https://localhost`: *SSL certificate problem: self-signed certificate* / aviso no navegador | Esperado: o certificado é autoassinado. Use `curl -k` ou aceite o aviso no navegador. |
 
 ## 🧹 Remover tudo
 
