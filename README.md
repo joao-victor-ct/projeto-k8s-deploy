@@ -128,6 +128,7 @@ docker build -t joaovictorct/frontend:latest frontend
 docker push joaovictorct/backend:latest
 docker push joaovictorct/frontend:latest
 ```
+> **No Windows PowerShell**, troque a linha do `echo` por `Set-Content -Path frontend\.env -Value "VITE_API_URL=" -Encoding ascii`. O `echo ... >` do PowerShell grava o arquivo em UTF-16, o Vite não o lê e o frontend passa a chamar `localhost:5000`, quebrando a API no cluster.
 
 ## 🚀 2. Aplicar no Kubernetes
 
