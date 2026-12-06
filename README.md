@@ -6,10 +6,6 @@
 |------|-----------|
 | João Victor Coelho Trigueiro | 20241380013 |
 
-## 🎥 Vídeo de apresentação
-
-▶️ **[Assista ao vídeo do grupo apresentando o projeto](COLE_AQUI_O_LINK_DO_VIDEO)**
-
 ## 🎯 Objetivo do projeto
 
 Fazer o deploy completo de uma aplicação fullstack (frontend **React**, backend **Flask** e banco **PostgreSQL**) em um cluster **Kubernetes (Kind)**, garantindo:
