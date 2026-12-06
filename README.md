@@ -116,6 +116,8 @@ As imagens públicas do projeto são:
 
 Antes do build, o `frontend/.env` deve ficar com `VITE_API_URL=` (vazio): assim o navegador chama `/api/...` no mesmo domínio e o Ingress encaminha para o backend. Como o Vite grava esse valor no build, qualquer mudança no `.env` exige gerar a imagem de novo.
 
+Linux, macOS, WSL ou Git Bash:
+
 ```bash
 git clone https://github.com/pedrofilhojp/kube-students-projects.git
 cd kube-students-projects/Projeto01
@@ -129,11 +131,28 @@ docker build -t joaovictorct/frontend:latest frontend
 docker push joaovictorct/backend:latest
 docker push joaovictorct/frontend:latest
 ```
-> **No Windows PowerShell**, troque a linha do `echo` por `Set-Content -Path frontend\.env -Value "VITE_API_URL=" -Encoding ascii`. O `echo ... >` do PowerShell grava o arquivo em UTF-16, o Vite não o lê e o frontend passa a chamar `localhost:5000`, quebrando a API no cluster.
+
+Windows PowerShell:
+
+```powershell
+git clone https://github.com/pedrofilhojp/kube-students-projects.git
+cd kube-students-projects\Projeto01
+
+# URL da API vazia (mesmo domínio, via Ingress)
+Set-Content -Path frontend\.env -Value "VITE_API_URL=" -Encoding ascii
+
+docker login
+docker build -t joaovictorct/backend:latest  backend
+docker build -t joaovictorct/frontend:latest frontend
+docker push joaovictorct/backend:latest
+docker push joaovictorct/frontend:latest
+```
+
+> No PowerShell **não use** `echo "VITE_API_URL=" > frontend/.env`: o PowerShell grava o arquivo em UTF-16, o Vite não o lê e o frontend passa a chamar `localhost:5000`, quebrando a API no cluster. Para conferir a imagem gerada: `docker run --rm joaovictorct/frontend:latest grep -rl "localhost:5000" /usr/share/nginx/html` não deve mostrar nada.
 
 ## 🚀 2. Aplicar no Kubernetes
 
-Todos os comandos abaixo são executados **na raiz deste repositório**:
+Clone este repositório **fora** da pasta `kube-students-projects` (por exemplo, na pasta onde você estava antes do passo 1). Todos os comandos abaixo são executados **na raiz deste repositório**:
 
 ```bash
 git clone https://github.com/joao-victor-ct/projeto-k8s-deploy.git
@@ -197,45 +216,54 @@ kubectl rollout status deployment/frontend -n app --timeout=180s
 | **http://localhost/api/mensagens** | API Flask (GET lista / POST cria mensagem) |
 | **http://localhost/api/health** | Health check do backend + banco |
 
-Teste rápido pela linha de comando:
+> Nos testes pela linha de comando usamos `127.0.0.1` em vez de `localhost`. No Windows, `localhost` às vezes resolve para IPv6 (`::1`) e o Docker Desktop derruba a conexão (`Connection was reset`). No navegador `http://localhost` funciona normalmente.
+
+Teste rápido pela linha de comando (Linux, macOS, WSL ou Git Bash):
 
 ```bash
-curl http://localhost/api/health
-curl -X POST http://localhost/api/mensagens \
-     -H "Content-Type: application/json" -d '{"texto":"Olá, Kubernetes!"}'
-curl http://localhost/api/mensagens
+curl http://127.0.0.1/api/health
+curl -X POST http://127.0.0.1/api/mensagens \
+     -H "Content-Type: application/json" -d '{"texto":"Ola, Kubernetes!"}'
+curl http://127.0.0.1/api/mensagens
 ```
 
-No **Windows PowerShell**, `curl` é um apelido do `Invoke-WebRequest` e os comandos acima falham. Use:
+Windows PowerShell (lá `curl` é um apelido do `Invoke-WebRequest` e os comandos acima não funcionam):
 
 ```powershell
-Invoke-RestMethod http://localhost/api/health
-Invoke-RestMethod -Method Post -Uri http://localhost/api/mensagens -ContentType 'application/json; charset=utf-8' `
-  -Body ([Text.Encoding]::UTF8.GetBytes('{"texto":"Olá, Kubernetes!"}'))
-Invoke-RestMethod http://localhost/api/mensagens
+Invoke-RestMethod http://127.0.0.1/api/health
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1/api/mensagens -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes('{"texto":"Olá, Kubernetes!"}'))
+Invoke-RestMethod http://127.0.0.1/api/mensagens
 ```
 
-> No Git Bash do Windows o `curl` converte acentos para a codificação do Windows e a API responde `400 O campo 'texto' é obrigatório` (JSON inválido). Use texto sem acento (`"Ola, Kubernetes!"`) ou o PowerShell acima.
+> No Git Bash do Windows o `curl` converte acentos para a codificação do Windows e a API responde `400 O campo 'texto' é obrigatório`; por isso o exemplo em bash usa texto sem acento.
 
 ### HTTPS (TLS)
 
-O Ingress também atende em **https://localhost/** e **https://localhost/api/...**, com o certificado do Secret `app-tls` (`ingress/tls-secret.yaml`), aplicado junto com o `kubectl apply -f ingress/`. O certificado é **autoassinado**: o navegador mostra o aviso de conexão não segura; clique em *Avançado* → *Continuar para localhost*. O HTTP continua funcionando normalmente.
+O Ingress também atende em **https://localhost/** e **https://localhost/api/...**, com o certificado do Secret `app-tls` (`ingress/tls-secret.yaml`), aplicado junto com o `kubectl apply -f ingress/`. O certificado é **autoassinado**: o navegador mostra o aviso de conexão não segura; clique em *Avançado* → *Continuar para localhost*. O HTTP continua funcionando normalmente. Para ver o certificado no navegador, clique no ícone ao lado do endereço → *Certificado*: ele deve mostrar `CN=localhost` e `O=projeto-k8s-deploy`.
+
+Linux, macOS, WSL ou Git Bash (`-k` aceita o certificado autoassinado; `-4` força IPv4):
 
 ```bash
-# -k aceita o certificado autoassinado; no PowerShell use curl.exe (o curl.exe vem no Windows 10/11)
-curl -k https://localhost/api/health
-curl -k https://localhost/api/mensagens
-
-# Conferir o Secret e o TLS configurado no Ingress
+curl -4 -k https://localhost/api/health
+curl -4 -k https://localhost/api/mensagens
 kubectl get secret app-tls -n app
 kubectl describe ingress app-ingress -n app        # seção TLS: app-tls terminates localhost
 ```
 
-No **Windows PowerShell** use `curl.exe -k --ssl-no-revoke` no lugar de `curl -k` (ex.: `curl.exe -k --ssl-no-revoke https://localhost/api/health`): o `curl.exe` do Windows tenta checar a revogação do certificado e, como ele é autoassinado, a conexão cai com `curl: (35) Recv failure: Connection was reset`. Para ver o certificado no navegador, clique no ícone ao lado do endereço → *Certificado*: ele deve mostrar `CN=localhost` e `O=projeto-k8s-deploy`.
+Windows PowerShell (use `curl.exe`, que vem no Windows 10/11; o `--ssl-no-revoke` é necessário porque o Windows tenta checar a revogação do certificado autoassinado e derruba a conexão):
+
+```powershell
+curl.exe -4 -k --ssl-no-revoke https://localhost/api/health
+curl.exe -4 -k --ssl-no-revoke https://localhost/api/mensagens
+kubectl get secret app-tls -n app
+kubectl describe ingress app-ingress -n app
+```
 
 > O certificado vale para o nome `localhost`. Acessando por `https://127.0.0.1` ou pelo IP da máquina, o Ingress usa o certificado padrão dele (*Kubernetes Ingress Controller Fake Certificate*); pelo HTTP qualquer endereço funciona.
 
 ## 🔍 4. Verificações
+
+Os comandos `kubectl` abaixo funcionam iguais no bash e no PowerShell:
 
 ```bash
 # Pods, services e réplicas
@@ -250,20 +278,34 @@ kubectl get secret backend-db-secret -n app -o yaml
 kubectl get pvc -n database
 kubectl get pv
 
-# Ingress
+# Ingress (portas 80 e 443)
 kubectl get ingress -n app
 ```
 
 ### Alta disponibilidade
 
-```bash
-# Apagar UM pod do backend: o outro continua atendendo e o Deployment recria o apagado
-kubectl get pods -n app -l app=backend
-kubectl delete pod -n app <nome-de-um-dos-pods-backend> --wait=false
-curl http://localhost/api/health                 # continua respondendo {"status":"ok"}
-kubectl get pods -n app -w                       # Ctrl+C para sair
+Apaga **um** pod do backend: o outro continua atendendo e o Deployment recria o apagado. Depois, um rolling update sem indisponibilidade (`maxUnavailable: 0`).
 
-# Rolling update sem indisponibilidade (maxUnavailable: 0)
+Linux, macOS, WSL ou Git Bash:
+
+```bash
+POD=$(kubectl get pods -n app -l app=backend -o jsonpath='{.items[0].metadata.name}')
+kubectl delete pod -n app $POD --wait=false
+curl http://127.0.0.1/api/health                 # continua respondendo {"status":"ok"}
+kubectl get pods -n app -l app=backend           # um pod novo sendo criado no lugar do apagado
+
+kubectl rollout restart deployment/backend -n app
+kubectl rollout status deployment/backend -n app
+```
+
+Windows PowerShell:
+
+```powershell
+$pod = kubectl get pods -n app -l app=backend -o jsonpath='{.items[0].metadata.name}'
+kubectl delete pod -n app $pod --wait=false
+Invoke-RestMethod http://127.0.0.1/api/health
+kubectl get pods -n app -l app=backend
+
 kubectl rollout restart deployment/backend -n app
 kubectl rollout status deployment/backend -n app
 ```
@@ -272,29 +314,58 @@ kubectl rollout status deployment/backend -n app
 
 ### Persistência dos dados
 
+Cria uma mensagem, apaga o pod do banco (o StatefulSet o recria) e depois reinicia o cluster inteiro (o nó do Kind é um container Docker). A mensagem deve continuar na lista nas duas vezes.
+
+Linux, macOS, WSL ou Git Bash:
+
 ```bash
-# Apagar o pod do banco: o StatefulSet o recria e as mensagens continuam lá
+curl -X POST http://127.0.0.1/api/mensagens \
+     -H "Content-Type: application/json" -d '{"texto":"Teste de persistencia"}'
+
 kubectl delete pod postgres-0 -n database
 kubectl wait pod/postgres-0 -n database --for=condition=ready --timeout=120s
-curl http://localhost/api/mensagens
+curl http://127.0.0.1/api/mensagens
 
-# Reiniciar o cluster inteiro (o nó do Kind é um container Docker)
 docker restart projeto-k8s-control-plane
-# aguarde ~1 minuto: enquanto os pods sobem o Ingress responde 502/503
+sleep 60                                          # o cluster leva cerca de 1 minuto para voltar
+kubectl wait pod/postgres-0 -n database --for=condition=ready --timeout=180s
 kubectl rollout status deployment/backend -n app --timeout=180s
-curl http://localhost/api/mensagens   # mensagens preservadas
+curl http://127.0.0.1/api/mensagens               # mensagem preservada
 ```
 
-> Enquanto o `postgres-0` está sendo recriado (alguns segundos), a API responde `500`; por isso o `kubectl wait` antes do `curl`.
+Windows PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1/api/mensagens -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes('{"texto":"Teste de persistência"}'))
+
+kubectl delete pod postgres-0 -n database
+kubectl wait pod/postgres-0 -n database --for=condition=ready --timeout=120s
+Invoke-RestMethod http://127.0.0.1/api/mensagens
+
+docker restart projeto-k8s-control-plane
+Start-Sleep -Seconds 60
+kubectl wait pod/postgres-0 -n database --for=condition=ready --timeout=180s
+kubectl rollout status deployment/backend -n app --timeout=180s
+Invoke-RestMethod http://127.0.0.1/api/mensagens
+```
+
+> Enquanto o `postgres-0` está sendo recriado (alguns segundos), a API responde `500`; por isso o `kubectl wait` antes de consultar.
 
 > Os dados ficam no volume criado pela PVC dentro do nó do Kind. Eles sobrevivem a reinícios de pods e do cluster; só são perdidos se o cluster for apagado com `kind delete cluster`.
 
 ### Testar componentes isoladamente
 
+O `port-forward` fica rodando até você apertar `Ctrl+C`, então rode **um comando por vez** (ou cada um em um terminal) e acesse o endereço indicado enquanto ele estiver ativo. Funciona igual no bash e no PowerShell.
+
 ```bash
-kubectl port-forward -n app svc/backend 5000:5000    # http://localhost:5000/api/health
-kubectl port-forward -n app svc/frontend 8080:80     # http://localhost:8080
+kubectl port-forward -n app svc/backend 5000:5000    # acesse http://localhost:5000/api/health
 ```
+
+```bash
+kubectl port-forward -n app svc/frontend 8081:80     # acesse http://localhost:8081
+```
+
+> Pelo port-forward o frontend abre, mas mostra *Erro 404 ao acessar a API*: isso é esperado, porque ele chama `/api` no próprio endereço (`localhost:8081`) e só o Ingress encaminha `/api` para o backend. Este teste serve para ver cada componente sozinho; a aplicação completa é acessada por `http://localhost`.
 
 ## 🧪 Teste local com Docker Compose (opcional)
 
@@ -318,6 +389,9 @@ docker compose up --build
 | `https://localhost`: *SSL certificate problem: self-signed certificate* / aviso no navegador | Esperado: o certificado é autoassinado. Use `curl -k` ou aceite o aviso no navegador. |
 | `curl.exe -k https://localhost/...` no Windows: `curl: (35) Recv failure: Connection was reset` | O `curl.exe` do Windows tenta checar a revogação do certificado autoassinado. Acrescente `--ssl-no-revoke`. |
 | Windows: `Connection was reset` / *A conexão subjacente estava fechada* em `http://localhost` (de vez em quando) | O `localhost` resolve primeiro para IPv6 (`::1`) e o Docker Desktop às vezes derruba essa conexão. Use `http://127.0.0.1/...` no lugar de `localhost` (no `curl.exe`, também dá para usar `-4`). |
+| Windows: falhas aleatórias (`Connection was reset`, `Empty reply from server`, `failed to receive handshake`) mesmo com todos os pods `Running` | Outro programa disputa as portas 80/443 no `127.0.0.1`. Diagnóstico no PowerShell: `Get-NetTCPConnection -State Listen -LocalPort 80,443 \| Select-Object LocalAddress, LocalPort, OwningProcess` e `Get-Process -Id <OwningProcess>`. Deve aparecer só `com.docker.backend`. Se aparecer `wslrelay`, é o *localhost forwarding* do WSL: desative a integração do Docker Desktop com distros WSL (*Settings → Resources → WSL integration*) ou crie o arquivo `%USERPROFILE%\.wslconfig` com `[wsl2]` e `localhostForwarding=false`, rode `wsl --shutdown` e abra o Docker Desktop de novo. |
+| `kubectl` mostra pods `desktop-control-plane` ou não encontra os namespaces `app`/`database` | O `kubectl` está no contexto de outro cluster (por exemplo, o Kubernetes embutido do Docker Desktop). Rode `kubectl config use-context kind-projeto-k8s`. |
+| Depois de reiniciar o Docker Desktop/computador, `kubectl` responde `Unable to connect to the server: EOF` por vários minutos | O cluster Kind não voltou direito. Recrie: `kind delete cluster --name projeto-k8s` e rode o `deploy.sh`/`deploy.ps1` de novo (as mensagens de teste são perdidas). |
 
 ## 🧹 Remover tudo
 
